@@ -35,7 +35,15 @@
     },
     "updates": {
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 5000
-    }
+      "fallbackToCacheTimeout": 5000,
+      "url": "https://u.expo.dev/827af45c-98ae-4b24-adc3-1cf4af7d3d67"
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "827af45c-98ae-4b24-adc3-1cf4af7d3d67"
+      }
+    },
+    "owner": "danielmazuera4"
   }
 }
