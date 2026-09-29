@@ -6,8 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BarraCategoria } from '../../src/components/BarraCategoria';
 import { Boton } from '../../src/components/Formulario';
-import { listarCuentas, totalDisponible, type Cuenta } from '../../src/db/cuentas';
-import { listarDeudas, resumirDeudas, type ResumenDeudas } from '../../src/db/deudas';
+import { agruparCuentas, listarCuentas, totalDisponible, type Cuenta } from '../../src/db/cuentas';
+import { listarDeudasYTarjetas, resumirDeudas, type ResumenDeudas } from '../../src/db/deudas';
 import { gastosPorCategoria, resumenDelMes } from '../../src/db/movimientos';
 import { colores, fuentes, radio } from '../../src/theme';
 import { formatoFecha, formatoMesAnio, formatoPlata, mesActual } from '../../src/utils/formato';
@@ -29,13 +29,13 @@ export default function Inicio() {
           listarCuentas(db),
           resumenDelMes(db, m),
           gastosPorCategoria(db, m),
-          listarDeudas(db),
+          listarDeudasYTarjetas(db),
         ]);
         if (!activo) return;
         setCuentas(c);
         setMes(r);
         setCategorias(cat);
-        setDeudas(resumirDeudas(d));
+        setDeudas(resumirDeudas(d.deudas, d.tarjetas));
         setCargado(true);
       })();
       return () => {
@@ -59,6 +59,7 @@ export default function Inicio() {
   }
 
   const maximo = categorias[0]?.total ?? 0;
+  const grupos = agruparCuentas(cuentas);
 
   return (
     <SafeAreaView edges={['top']} style={estilos.pantalla}>
@@ -69,11 +70,17 @@ export default function Inicio() {
           <Text style={estilos.totalEtiqueta}>Disponible en todas tus cuentas</Text>
           <Text style={estilos.totalValor}>{formatoPlata(totalDisponible(cuentas))}</Text>
           <View style={estilos.chips}>
-            {cuentas.map((c) => (
-              <Text key={c.id} style={estilos.chipCuenta}>
-                {c.nombre} {formatoPlata(c.saldo)}
-              </Text>
-            ))}
+            {grupos.length > 1
+              ? grupos.map((g) => (
+                  <Text key={g.nombre} style={estilos.chipCuenta}>
+                    {g.nombre} {formatoPlata(g.total)}
+                  </Text>
+                ))
+              : cuentas.map((c) => (
+                  <Text key={c.id} style={estilos.chipCuenta}>
+                    {c.nombre} {formatoPlata(c.saldo)}
+                  </Text>
+                ))}
           </View>
         </View>
 
@@ -106,7 +113,7 @@ export default function Inicio() {
           </View>
           {deudas?.proximo ? (
             <Text style={estilos.suave}>
-              Próximo pago: {formatoFecha(deudas.proximo.fecha)} · {deudas.proximo.deuda.nombre}{' '}
+              Próximo pago: {formatoFecha(deudas.proximo.fecha)} · {deudas.proximo.nombre}{' '}
               {formatoPlata(deudas.proximo.monto)}
             </Text>
           ) : (

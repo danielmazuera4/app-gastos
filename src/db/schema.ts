@@ -1,14 +1,17 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const VERSION_ACTUAL = 1;
+const VERSION_ACTUAL = 2;
 
-/** Categoría que se usa automáticamente al pagar una deuda. */
+/** Categoría que se usa automáticamente al pagar una deuda o la tarjeta. */
 export const CATEGORIA_PAGO_DEUDA = 'Pago de deuda';
 
+/** Grupo por defecto de las cuentas. */
+export const GRUPO_POR_DEFECTO = 'Personal';
+
 /**
- * Crea las tablas la primera vez que se abre la app.
- * Usa PRAGMA user_version para saber qué versión de la BD tiene el celular,
- * así en el futuro se pueden agregar migraciones sin perder datos.
+ * Crea y actualiza las tablas.
+ * PRAGMA user_version guarda la versión de la BD que tiene el celular; cada bloque
+ * `if (version < N)` es una migración, así una app ya instalada se actualiza sin perder datos.
  */
 export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON;');
@@ -17,7 +20,7 @@ export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
   const version = fila?.user_version ?? 0;
   if (version >= VERSION_ACTUAL) return;
 
-  if (version === 0) {
+  if (version < 1) {
     await db.execAsync(`
       PRAGMA journal_mode = WAL;
 
@@ -73,6 +76,30 @@ export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
         ('${CATEGORIA_PAGO_DEUDA}', 'gasto'),
         ('Salario', 'ingreso'),
         ('Otros ingresos', 'ingreso');
+    `);
+  }
+
+  if (version < 2) {
+    // Grupos de cuentas (Personal, el emprendimiento…), tarjetas de crédito
+    // con compras a cuotas y frecuencia de pago de las deudas.
+    await db.execAsync(`
+      ALTER TABLE cuentas ADD COLUMN grupo TEXT NOT NULL DEFAULT '${GRUPO_POR_DEFECTO}';
+
+      CREATE TABLE IF NOT EXISTS tarjetas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT NOT NULL,
+        dia_pago INTEGER NOT NULL CHECK (dia_pago BETWEEN 1 AND 31)
+      );
+
+      ALTER TABLE deudas ADD COLUMN frecuencia TEXT NOT NULL DEFAULT 'mensual'
+        CHECK (frecuencia IN ('mensual', 'quincenal'));
+      ALTER TABLE deudas ADD COLUMN tarjeta_id INTEGER REFERENCES tarjetas(id) ON DELETE CASCADE;
+      CREATE INDEX IF NOT EXISTS idx_deudas_tarjeta ON deudas(tarjeta_id);
+
+      INSERT INTO categorias (nombre, tipo)
+        SELECT 'Vivienda', 'gasto' WHERE NOT EXISTS (SELECT 1 FROM categorias WHERE nombre = 'Vivienda' AND tipo = 'gasto');
+      INSERT INTO categorias (nombre, tipo)
+        SELECT 'Inversión', 'gasto' WHERE NOT EXISTS (SELECT 1 FROM categorias WHERE nombre = 'Inversión' AND tipo = 'gasto');
     `);
   }
 

@@ -99,6 +99,65 @@ export function proximaFechaPago(diaPago: number, desde: Date = new Date()): str
   return aISO(candidata);
 }
 
+export type Frecuencia = 'mensual' | 'quincenal';
+
+/** Días del mes en que se paga: mensual → [5]; quincenal → [5, 20]. */
+export function diasDePago(diaPago: number, frecuencia: Frecuencia): number[] {
+  if (frecuencia === 'mensual') return [diaPago];
+  const primero = diaPago > 15 ? diaPago - 15 : diaPago;
+  return [primero, primero + 15];
+}
+
+/**
+ * Las próximas `cantidad` fechas de pago desde `desde` (incluida).
+ * Si el mes es más corto (ej. 30 en febrero) se paga el último día.
+ */
+export function fechasDePago(
+  diaPago: number,
+  frecuencia: Frecuencia,
+  cantidad: number,
+  desde: Date = new Date(),
+): string[] {
+  const base = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate());
+  const dias = diasDePago(diaPago, frecuencia);
+  const fechas: string[] = [];
+  for (let mes = 0; fechas.length < cantidad && mes < 600; mes++) {
+    for (const dia of dias) {
+      const f = fechaConDia(base.getFullYear(), base.getMonth() + mes, dia);
+      if (f >= base && fechas.length < cantidad) fechas.push(aISO(f));
+    }
+  }
+  return fechas;
+}
+
+/** "Cada mes, día 5" / "Cada quincena, días 5 y 20" */
+export function textoFrecuencia(diaPago: number, frecuencia: Frecuencia): string {
+  if (frecuencia === 'mensual') return `Cada mes, día ${diaPago}`;
+  const [a, b] = diasDePago(diaPago, frecuencia);
+  return `Cada quincena, días ${a} y ${b}`;
+}
+
+const MESES_LARGOS = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+/** (2026, 8) -> "Septiembre 2026" (mes base 0) */
+export function nombreMes(anio: number, mes: number): string {
+  return `${MESES_LARGOS[mes]} ${anio}`;
+}
+
+/** "2026-09-29" -> "Martes 29" */
+export function diaDeLaSemana(iso: string): string {
+  const d = desdeISO(iso);
+  return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()}`;
+}
+
+export function ultimoDiaDelMes(anio: number, mes: number): number {
+  return diasDelMes(anio, mes);
+}
+
 /** Suma meses a una fecha conservando el día de pago. */
 export function sumarMeses(iso: string, meses: number, diaPago?: number): string {
   const d = desdeISO(iso);

@@ -32,6 +32,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colores.fondo } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="cuenta/[id]" />
+        <Stack.Screen name="tarjeta/[id]" />
         <Stack.Screen name="movimiento/nuevo" options={{ presentation: 'modal' }} />
         <Stack.Screen name="cuenta/nueva" options={{ presentation: 'modal' }} />
         <Stack.Screen name="deuda/nueva" options={{ presentation: 'modal' }} />

@@ -83,6 +83,26 @@ export async function gastosPorCategoria(db: SQLiteDatabase, mes: string): Promi
   );
 }
 
+export type MovimientoConCuenta = Movimiento & { cuenta: string };
+
+/** Movimientos entre dos fechas (incluidas), del más reciente al más viejo, con el nombre de la cuenta. */
+export async function listarMovimientosEnRango(
+  db: SQLiteDatabase,
+  desde: string,
+  hasta: string,
+): Promise<MovimientoConCuenta[]> {
+  return db.getAllAsync<MovimientoConCuenta>(
+    `SELECT m.*, cat.nombre AS categoria, c.nombre AS cuenta
+     FROM movimientos m
+     JOIN cuentas c ON c.id = m.cuenta_id
+     LEFT JOIN categorias cat ON cat.id = m.categoria_id
+     WHERE m.fecha BETWEEN ? AND ?
+     ORDER BY m.fecha DESC, m.id DESC`,
+    desde,
+    hasta,
+  );
+}
+
 export async function listarCategorias(db: SQLiteDatabase, tipo: TipoMovimiento): Promise<Categoria[]> {
   return db.getAllAsync<Categoria>('SELECT * FROM categorias WHERE tipo = ? ORDER BY id', tipo);
 }

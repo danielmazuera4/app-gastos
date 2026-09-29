@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Deuda } from '../db/deudas';
 import { colores, fuentes, radio } from '../theme';
-import { diasHasta, formatoFecha, formatoMesAnio, formatoPlata } from '../utils/formato';
+import { diasHasta, formatoFecha, formatoMesAnio, formatoPlata, textoFrecuencia } from '../utils/formato';
 
 type Props = {
   deuda: Deuda;
@@ -12,12 +12,21 @@ type Props = {
   onLongPress?: () => void;
 };
 
-function textoVencimiento(fecha: string): string {
+export function textoVencimiento(fecha: string): string {
   const dias = diasHasta(fecha);
   if (dias === 0) return 'Vence hoy';
   if (dias === 1) return 'Vence mañana';
   if (dias <= 7) return `Vence en ${dias} días`;
   return formatoFecha(fecha);
+}
+
+/** Etiqueta con la fecha del próximo pago; roja si es el más cercano. */
+export function EtiquetaFecha({ fecha, urgente }: { fecha: string; urgente?: boolean }) {
+  return (
+    <Text style={[estilos.etiqueta, urgente ? estilos.etiquetaUrgente : estilos.etiquetaNormal]}>
+      {urgente ? textoVencimiento(fecha) : formatoFecha(fecha)}
+    </Text>
+  );
 }
 
 export function TarjetaDeuda({ deuda, destacada, onPagar, onLongPress }: Props) {
@@ -29,12 +38,14 @@ export function TarjetaDeuda({ deuda, destacada, onPagar, onLongPress }: Props) 
       ? `${deuda.cuotasRestantes} ${deuda.cuotasRestantes === 1 ? 'cuota' : 'cuotas'} de ${formatoPlata(deuda.cuota)}`
       : 'Sin cuotas fijas';
 
-  const pie = [
-    deuda.proximoPago ? `Próximo pago ${formatoFecha(deuda.proximoPago)}` : null,
-    deuda.fechaFin && !pagada ? `termina ${formatoMesAnio(deuda.fechaFin).toLowerCase()}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const pie = pagada
+    ? ''
+    : [
+        deuda.dia_pago ? textoFrecuencia(deuda.dia_pago, deuda.frecuencia) : null,
+        deuda.fechaFin ? `termina ${formatoMesAnio(deuda.fechaFin).toLowerCase()}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
 
   return (
     <Pressable
@@ -46,11 +57,7 @@ export function TarjetaDeuda({ deuda, destacada, onPagar, onLongPress }: Props) 
         <Text style={estilos.nombre} numberOfLines={1}>
           {deuda.nombre}
         </Text>
-        {deuda.proximoPago && !pagada ? (
-          <Text style={[estilos.etiqueta, destacada ? estilos.etiquetaUrgente : estilos.etiquetaNormal]}>
-            {textoVencimiento(deuda.proximoPago)}
-          </Text>
-        ) : null}
+        {deuda.proximoPago && !pagada ? <EtiquetaFecha fecha={deuda.proximoPago} urgente={destacada} /> : null}
       </View>
 
       <View style={estilos.filaEntre}>
@@ -78,7 +85,7 @@ export function TarjetaDeuda({ deuda, destacada, onPagar, onLongPress }: Props) 
   );
 }
 
-const estilos = StyleSheet.create({
+export const estilosDeuda = StyleSheet.create({
   tarjeta: {
     backgroundColor: colores.superficie,
     borderWidth: 1,
@@ -108,3 +115,5 @@ const estilos = StyleSheet.create({
   },
   textoPagar: { fontFamily: fuentes.negrita, fontSize: 13, color: colores.verde },
 });
+
+const estilos = estilosDeuda;

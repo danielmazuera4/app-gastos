@@ -12,10 +12,11 @@ type Icono = ComponentProps<typeof Ionicons>['name'];
 const PESTANAS: Record<string, { titulo: string; icono: Icono; iconoActivo: Icono }> = {
   index: { titulo: 'Inicio', icono: 'home-outline', iconoActivo: 'home' },
   cuentas: { titulo: 'Cuentas', icono: 'wallet-outline', iconoActivo: 'wallet' },
+  gastos: { titulo: 'Gastos', icono: 'calendar-outline', iconoActivo: 'calendar' },
   deudas: { titulo: 'Deudas', icono: 'document-text-outline', iconoActivo: 'document-text' },
 };
 
-/** Barra de abajo: Inicio, Cuentas, botón +, Deudas. */
+/** Barra de abajo: Inicio, Cuentas, botón +, Gastos, Deudas. */
 function BarraPestanas({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
 
@@ -58,6 +59,7 @@ function BarraPestanas({ state, navigation }: BottomTabBarProps) {
           <Ionicons name="add" size={28} color={colores.blanco} />
         </Pressable>
       </View>
+      {pestana('gastos')}
       {pestana('deudas')}
     </View>
   );
@@ -68,6 +70,7 @@ export default function TabsLayout() {
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <BarraPestanas {...props} />}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="cuentas" />
+      <Tabs.Screen name="gastos" />
       <Tabs.Screen name="deudas" />
     </Tabs>
   );
@@ -81,7 +84,7 @@ const estilos = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colores.borde,
     paddingTop: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
   },
   pestana: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 48 },
   textoPestana: { fontSize: 12 },

@@ -4,17 +4,20 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ResumenTarjetaCredito } from '../../src/components/TarjetaCredito';
 import { TarjetaDeuda } from '../../src/components/TarjetaDeuda';
-import { eliminarDeuda, listarDeudas, resumirDeudas, type Deuda } from '../../src/db/deudas';
+import { eliminarDeuda, listarDeudasYTarjetas, resumirDeudas, type Deuda, type Tarjeta } from '../../src/db/deudas';
 import { colores, fuentes, radio } from '../../src/theme';
 import { formatoFecha, formatoMesAnio, formatoPlata } from '../../src/utils/formato';
 
+type Elemento = { tipo: 'deuda'; deuda: Deuda } | { tipo: 'tarjeta'; tarjeta: Tarjeta };
+
 export default function Deudas() {
   const db = useSQLiteContext();
-  const [deudas, setDeudas] = useState<Deuda[]>([]);
+  const [datos, setDatos] = useState<{ deudas: Deuda[]; tarjetas: Tarjeta[] }>({ deudas: [], tarjetas: [] });
 
   const cargar = useCallback(async () => {
-    setDeudas(await listarDeudas(db));
+    setDatos(await listarDeudasYTarjetas(db));
   }, [db]);
 
   useFocusEffect(
@@ -23,7 +26,18 @@ export default function Deudas() {
     }, [cargar]),
   );
 
-  const resumen = resumirDeudas(deudas);
+  const resumen = resumirDeudas(datos.deudas, datos.tarjetas);
+
+  // Deudas y tarjetas juntas, ordenadas por el próximo pago; las ya pagadas al final.
+  const elementos: Elemento[] = [
+    ...datos.deudas.map((deuda) => ({ tipo: 'deuda' as const, deuda })),
+    ...datos.tarjetas.map((tarjeta) => ({ tipo: 'tarjeta' as const, tarjeta })),
+  ].sort((a, b) => {
+    const pa = a.tipo === 'deuda' ? a.deuda : a.tarjeta;
+    const pb = b.tipo === 'deuda' ? b.deuda : b.tarjeta;
+    if ((pa.pendiente > 0) !== (pb.pendiente > 0)) return pa.pendiente > 0 ? -1 : 1;
+    return (pa.proximoPago ?? '9999').localeCompare(pb.proximoPago ?? '9999');
+  });
 
   const confirmarBorrado = (d: Deuda) => {
     Alert.alert(
@@ -78,20 +92,29 @@ export default function Deudas() {
           </View>
         </View>
 
-        {deudas.length === 0 ? (
+        {elementos.length === 0 ? (
           <Text style={[estilos.suave, { textAlign: 'center', marginTop: 12 }]}>
-            No tienes deudas registradas. Agrega una con el botón de arriba.
+            No tienes deudas registradas. Agrega una deuda o tu tarjeta de crédito con el botón de arriba.
           </Text>
         ) : (
-          deudas.map((d) => (
-            <TarjetaDeuda
-              key={d.id}
-              deuda={d}
-              destacada={resumen.proximo?.deuda.id === d.id}
-              onPagar={() => router.push({ pathname: '/deuda/nueva', params: { pagar: String(d.id) } })}
-              onLongPress={() => confirmarBorrado(d)}
-            />
-          ))
+          elementos.map((e) =>
+            e.tipo === 'deuda' ? (
+              <TarjetaDeuda
+                key={`d-${e.deuda.id}`}
+                deuda={e.deuda}
+                destacada={resumen.proximo?.clave === `d-${e.deuda.id}`}
+                onPagar={() => router.push({ pathname: '/deuda/nueva', params: { pagar: String(e.deuda.id) } })}
+                onLongPress={() => confirmarBorrado(e.deuda)}
+              />
+            ) : (
+              <ResumenTarjetaCredito
+                key={`t-${e.tarjeta.id}`}
+                tarjeta={e.tarjeta}
+                destacada={resumen.proximo?.clave === `t-${e.tarjeta.id}`}
+                onPress={() => router.push(`/tarjeta/${e.tarjeta.id}`)}
+              />
+            ),
+          )
         )}
       </ScrollView>
     </SafeAreaView>

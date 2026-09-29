@@ -8,6 +8,8 @@ const ICONOS: Record<string, NombreIcono> = {
   transporte: 'bus',
   gasolina: 'gas-station',
   servicios: 'lightning-bolt',
+  vivienda: 'home-outline',
+  inversión: 'package-variant-closed',
   'pago de deuda': 'credit-card-outline',
   salario: 'cash-plus',
   'otros ingresos': 'arrow-up',
