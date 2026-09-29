@@ -2,7 +2,7 @@ import { addDatabaseChangeListener, useSQLiteContext } from 'expo-sqlite';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { configurarNotificaciones, pedirPermiso, reprogramarAvisos } from '../notificaciones';
+import { avisosDisponibles, configurarNotificaciones, pedirPermiso, reprogramarAvisos } from '../notificaciones';
 
 const TABLAS_QUE_AFECTAN = new Set(['deudas', 'pagos_deuda', 'tarjetas', 'movimientos']);
 
@@ -14,6 +14,8 @@ export function AvisosDePago() {
   const db = useSQLiteContext();
 
   useEffect(() => {
+    // En Expo Go no hay notificaciones (ver src/notificaciones/index.ts).
+    if (!avisosDisponibles) return;
     let espera: ReturnType<typeof setTimeout> | undefined;
     const programar = () => {
       clearTimeout(espera);

@@ -1,4 +1,5 @@
-import * as Notifications from 'expo-notifications';
+import { isRunningInExpoGo } from 'expo';
+import type * as ModuloNotificaciones from 'expo-notifications';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
@@ -7,8 +8,22 @@ import { planDeAvisos, type Obligacion } from './plan';
 
 const CANAL = 'pagos';
 
+/**
+ * Expo Go (desde el SDK 53) no permite cargar expo-notifications en Android: al importarlo
+ * la app se cae. Por eso se carga solo cuando hace falta y nunca dentro de Expo Go.
+ * En el APK (o un development build) los avisos funcionan normal.
+ */
+export const avisosDisponibles = !isRunningInExpoGo();
+
+function notificaciones(): typeof ModuloNotificaciones {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('expo-notifications');
+}
+
 /** Muestra los avisos aunque la app esté abierta y crea el canal de Android. */
 export async function configurarNotificaciones(): Promise<void> {
+  if (!avisosDisponibles) return;
+  const Notifications = notificaciones();
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -27,6 +42,8 @@ export async function configurarNotificaciones(): Promise<void> {
 
 /** Pide el permiso de notificaciones la primera vez. Devuelve si quedó concedido. */
 export async function pedirPermiso(): Promise<boolean> {
+  if (!avisosDisponibles) return false;
+  const Notifications = notificaciones();
   const actual = await Notifications.getPermissionsAsync();
   if (actual.granted) return true;
   if (!actual.canAskAgain) return false;
@@ -83,6 +100,8 @@ export function reprogramarAvisos(db: SQLiteDatabase): Promise<void> {
   cola = cola
     .catch(() => undefined)
     .then(async () => {
+      if (!avisosDisponibles) return;
+      const Notifications = notificaciones();
       const permiso = await Notifications.getPermissionsAsync();
       if (!permiso.granted) return;
 
