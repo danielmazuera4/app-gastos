@@ -29,8 +29,8 @@
     "start": "expo start",
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
-    "build:apk": "eas build -p android --profile preview",
-    "update": "eas update --channel preview"
+    "build:apk": "npx eas-cli@latest build -p android --profile preview",
+    "update": "npx eas-cli@latest update --channel preview"
   },
   "private": true
 }
