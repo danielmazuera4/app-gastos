@@ -1,0 +1,108 @@
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** 1520000 -> "$1.520.000" */
+export function formatoPlata(valor: number): string {
+  const entero = Math.round(Math.abs(valor));
+  const conPuntos = String(entero).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${valor < 0 ? '−' : ''}$${conPuntos}`;
+}
+
+/** Igual que formatoPlata pero siempre con signo: "+$50.000" / "−$18.000" */
+export function formatoPlataConSigno(valor: number, tipo: 'ingreso' | 'gasto'): string {
+  return `${tipo === 'ingreso' ? '+' : '−'}${formatoPlata(Math.abs(valor))}`;
+}
+
+/** "$1.520.000" o "1520000" -> 1520000 */
+export function parsearMonto(texto: string): number {
+  const soloDigitos = texto.replace(/\D/g, '');
+  return soloDigitos ? parseInt(soloDigitos, 10) : 0;
+}
+
+/** Fecha local en formato AAAA-MM-DD. */
+export function aISO(fecha: Date): string {
+  const a = fecha.getFullYear();
+  const m = String(fecha.getMonth() + 1).padStart(2, '0');
+  const d = String(fecha.getDate()).padStart(2, '0');
+  return `${a}-${m}-${d}`;
+}
+
+export function desdeISO(iso: string): Date {
+  const [a, m, d] = iso.split('-').map(Number);
+  return new Date(a, m - 1, d);
+}
+
+export function hoyISO(): string {
+  return aISO(new Date());
+}
+
+export function ayerISO(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return aISO(d);
+}
+
+/** "2026-09" */
+export function mesActual(): string {
+  return hoyISO().slice(0, 7);
+}
+
+export function esFechaValida(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const d = desdeISO(iso);
+  return aISO(d) === iso;
+}
+
+/** "2026-10-05" -> "5 oct" (agrega el año si no es el actual) */
+export function formatoFecha(iso: string): string {
+  const d = desdeISO(iso);
+  const base = `${d.getDate()} ${MESES[d.getMonth()]}`;
+  return d.getFullYear() === new Date().getFullYear() ? base : `${base} ${d.getFullYear()}`;
+}
+
+/** "2027-03-05" -> "Mar 2027" */
+export function formatoMesAnio(iso: string): string {
+  const d = desdeISO(iso);
+  const mes = MESES[d.getMonth()];
+  return `${mes.charAt(0).toUpperCase()}${mes.slice(1)} ${d.getFullYear()}`;
+}
+
+/** "Hoy", "Ayer" o "5 oct" */
+export function fechaRelativa(iso: string): string {
+  if (iso === hoyISO()) return 'Hoy';
+  if (iso === ayerISO()) return 'Ayer';
+  return formatoFecha(iso);
+}
+
+/** Días que faltan desde hoy hasta la fecha (0 = hoy). */
+export function diasHasta(iso: string): number {
+  const hoy = desdeISO(hoyISO());
+  const objetivo = desdeISO(iso);
+  return Math.round((objetivo.getTime() - hoy.getTime()) / 86400000);
+}
+
+function diasDelMes(anio: number, mes: number): number {
+  return new Date(anio, mes + 1, 0).getDate();
+}
+
+/** Fecha con ese día del mes, ajustado si el mes es más corto (ej. 31 en febrero). */
+function fechaConDia(anio: number, mes: number, dia: number): Date {
+  return new Date(anio, mes, Math.min(dia, diasDelMes(anio, mes)));
+}
+
+/** Próxima fecha (hoy o después) en la que cae el día de pago. */
+export function proximaFechaPago(diaPago: number, desde: Date = new Date()): string {
+  const base = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate());
+  let candidata = fechaConDia(base.getFullYear(), base.getMonth(), diaPago);
+  if (candidata < base) {
+    candidata = fechaConDia(base.getFullYear(), base.getMonth() + 1, diaPago);
+  }
+  return aISO(candidata);
+}
+
+/** Suma meses a una fecha conservando el día de pago. */
+export function sumarMeses(iso: string, meses: number, diaPago?: number): string {
+  const d = desdeISO(iso);
+  const dia = diaPago ?? d.getDate();
+  const destino = new Date(d.getFullYear(), d.getMonth() + meses, 1);
+  return aISO(fechaConDia(destino.getFullYear(), destino.getMonth(), dia));
+}
