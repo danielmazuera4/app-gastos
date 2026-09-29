@@ -32,6 +32,31 @@ eas build -p android --profile preview
 
 Al terminar, EAS te da un link para descargar el `.apk` e instalarlo en el celular.
 
+## Actualizaciones sin reinstalar (EAS Update)
+
+La app trae `expo-updates`: los cambios de código llegan solos al abrir la app, sin sacar otro APK.
+
+**Configuración inicial (una sola vez, con tu cuenta de Expo):**
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest init              # crea el proyecto y guarda el projectId en app.json
+npx eas-cli@latest update:configure  # agrega la URL de actualizaciones en app.json
+git add app.json && git commit -m "Configurar EAS" && git push
+```
+
+Después de eso, saca el APK (`eas build -p android --profile preview`) e instálalo. Ese APK queda escuchando el canal `preview`.
+
+**Publicar un cambio:**
+
+```bash
+npm run update -- --message "Qué cambió"
+```
+
+Al abrir la app, espera hasta 5 segundos a que baje la actualización. Si no alcanza, la aplica la siguiente vez que la abras.
+
+**Cuándo sí toca APK nuevo:** si se agrega una librería con código nativo o se cambia algo nativo en `app.json` (permisos, ícono, nombre del paquete). En ese caso sube `version` en `app.json` (ej. `1.0.0` → `1.1.0`) y vuelve a correr `eas build`. La versión define qué APKs reciben qué actualizaciones (`runtimeVersion` = `appVersion`).
+
 ## Estructura
 
 ```
