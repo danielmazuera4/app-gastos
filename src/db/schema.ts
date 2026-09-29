@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const VERSION_ACTUAL = 2;
+const VERSION_ACTUAL = 3;
 
 /** Categoría que se usa automáticamente al pagar una deuda o la tarjeta. */
 export const CATEGORIA_PAGO_DEUDA = 'Pago de deuda';
@@ -100,6 +100,14 @@ export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
         SELECT 'Vivienda', 'gasto' WHERE NOT EXISTS (SELECT 1 FROM categorias WHERE nombre = 'Vivienda' AND tipo = 'gasto');
       INSERT INTO categorias (nombre, tipo)
         SELECT 'Inversión', 'gasto' WHERE NOT EXISTS (SELECT 1 FROM categorias WHERE nombre = 'Inversión' AND tipo = 'gasto');
+    `);
+  }
+
+  if (version < 3) {
+    // Fecha de creación, para saber desde cuándo revisar cuotas atrasadas en los avisos.
+    await db.execAsync(`
+      ALTER TABLE deudas ADD COLUMN creada TEXT;
+      ALTER TABLE tarjetas ADD COLUMN creada TEXT;
     `);
   }
 

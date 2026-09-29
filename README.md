@@ -11,6 +11,7 @@ Hecha con **Expo SDK 57**, **Expo Router** y **expo-sqlite**.
 - **Movimientos:** gasto o ingreso con monto, cuenta, categoría, descripción y fecha. Mantén presionado un movimiento para borrarlo.
 - **Gastos:** por mes, 1ª quincena (1–15) o 2ª quincena (16–fin de mes). Muestra cuánto gastaste, cuánto entró, lo que te quedó, el total por categoría y la lista día por día.
 - **Deudas:** cuánto debes, cada cuánto pagas (mensual o quincenal), el próximo pago y cuándo terminas. Al registrar un pago se descuenta de la cuenta que elijas.
+- **Avisos de pago (notificaciones locales, sin servidor ni Firebase):** a las 8 a. m. te avisa el resumen de la quincena (días 1 y 16), 3 días antes, un día antes y el mismo día de cada pago, y al día siguiente si no registraste el pago. Se reprograman solos al abrir la app o al registrar un pago.
 - **Tarjeta de crédito:** agrupa las compras a cuotas (lavadora, tenis…) con la cuota en la que vas y cuándo terminas. El pago de la tarjeta sale de una cuenta y se reparte entre las compras.
 
 Los saldos nunca se guardan a mano: siempre se calculan como `saldo_inicial + ingresos − gastos`, así no se descuadran.
@@ -72,6 +73,7 @@ app/                      ← pantallas (Expo Router)
   deuda/nueva.tsx         ← crear deuda/tarjeta, pagar (?pagar=), nueva compra (?tarjeta=), pagar tarjeta (?pagarTarjeta=)
 src/
   db/                     ← tablas y consultas SQLite
+  notificaciones/         ← qué avisar y cuándo (plan.ts) y programación en el celular (index.ts)
   components/             ← tarjetas, filas, formularios
   utils/formato.ts        ← formato de plata y fechas
   theme.ts                ← colores y tipografía
@@ -84,8 +86,8 @@ src/
 | `cuentas` | id, nombre, color, grupo, saldo_inicial |
 | `categorias` | id, nombre, tipo |
 | `movimientos` | id, cuenta_id, categoria_id, tipo, monto, descripcion, fecha |
-| `tarjetas` | id, nombre, dia_pago |
-| `deudas` | id, nombre, monto_total, cuota, dia_pago, frecuencia, fecha_fin, tarjeta_id (si es compra de una tarjeta) |
+| `tarjetas` | id, nombre, dia_pago, creada |
+| `deudas` | id, nombre, monto_total, cuota, dia_pago, frecuencia, fecha_fin, tarjeta_id (si es compra de una tarjeta), creada |
 | `pagos_deuda` | id, deuda_id, movimiento_id, monto, fecha |
 
 Los montos se guardan en pesos enteros y las fechas como `AAAA-MM-DD`. La base de datos se migra sola al abrir la app (`PRAGMA user_version`), así una actualización no borra los datos.

@@ -13,6 +13,7 @@ type FilaDeuda = {
   fecha_fin: string | null;
   frecuencia: Frecuencia;
   tarjeta_id: number | null;
+  creada: string | null;
   pagado: number;
 };
 
@@ -29,10 +30,13 @@ export type Deuda = FilaDeuda & {
   cuotasPagadas: number | null;
 };
 
+type FilaTarjeta = { id: number; nombre: string; dia_pago: number; creada: string | null };
+
 export type Tarjeta = {
   id: number;
   nombre: string;
   dia_pago: number;
+  creada: string | null;
   compras: Deuda[];
   pendiente: number;
   /** Suma de las cuotas del mes de las compras que aún se deben. */
@@ -104,7 +108,7 @@ function fechaMaxima(fechas: (string | null)[]): string | null {
   return (fechas as string[]).reduce((max, f) => (f > max ? f : max));
 }
 
-function armarTarjeta(t: { id: number; nombre: string; dia_pago: number }, compras: Deuda[]): Tarjeta {
+function armarTarjeta(t: FilaTarjeta, compras: Deuda[]): Tarjeta {
   const activas = compras.filter((c) => c.pendiente > 0);
   const pendiente = activas.reduce((s, c) => s + c.pendiente, 0);
   const pagoMes = activas.reduce((s, c) => s + Math.min(c.cuota ?? c.pendiente, c.pendiente), 0);
@@ -122,7 +126,7 @@ function armarTarjeta(t: { id: number; nombre: string; dia_pago: number }, compr
 export async function listarDeudasYTarjetas(db: SQLiteDatabase): Promise<{ deudas: Deuda[]; tarjetas: Tarjeta[] }> {
   const [filas, tarjetas] = await Promise.all([
     db.getAllAsync<FilaDeuda>(`${CONSULTA_DEUDAS} GROUP BY d.id`),
-    db.getAllAsync<{ id: number; nombre: string; dia_pago: number }>('SELECT * FROM tarjetas ORDER BY id'),
+    db.getAllAsync<FilaTarjeta>('SELECT * FROM tarjetas ORDER BY id'),
   ]);
   const todas = filas.map(completarDeuda);
   return {
@@ -137,7 +141,7 @@ export async function obtenerDeuda(db: SQLiteDatabase, id: number): Promise<Deud
 }
 
 export async function obtenerTarjeta(db: SQLiteDatabase, id: number): Promise<Tarjeta | null> {
-  const t = await db.getFirstAsync<{ id: number; nombre: string; dia_pago: number }>('SELECT * FROM tarjetas WHERE id = ?', id);
+  const t = await db.getFirstAsync<FilaTarjeta>('SELECT * FROM tarjetas WHERE id = ?', id);
   if (!t) return null;
   const filas = await db.getAllAsync<FilaDeuda>(`${CONSULTA_DEUDAS} WHERE d.tarjeta_id = ? GROUP BY d.id`, id);
   return armarTarjeta(t, filas.map(completarDeuda));
@@ -189,19 +193,25 @@ export async function crearDeuda(
   },
 ): Promise<number> {
   const r = await db.runAsync(
-    'INSERT INTO deudas (nombre, monto_total, cuota, dia_pago, frecuencia, fecha_fin) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO deudas (nombre, monto_total, cuota, dia_pago, frecuencia, fecha_fin, creada) VALUES (?, ?, ?, ?, ?, ?, ?)',
     datos.nombre.trim(),
     datos.montoTotal,
     datos.cuota,
     datos.diaPago,
     datos.frecuencia,
     datos.fechaFin,
+    hoyISO(),
   );
   return r.lastInsertRowId;
 }
 
 export async function crearTarjeta(db: SQLiteDatabase, datos: { nombre: string; diaPago: number }): Promise<number> {
-  const r = await db.runAsync('INSERT INTO tarjetas (nombre, dia_pago) VALUES (?, ?)', datos.nombre.trim(), datos.diaPago);
+  const r = await db.runAsync(
+    'INSERT INTO tarjetas (nombre, dia_pago, creada) VALUES (?, ?, ?)',
+    datos.nombre.trim(),
+    datos.diaPago,
+    hoyISO(),
+  );
   return r.lastInsertRowId;
 }
 
@@ -220,13 +230,14 @@ export async function agregarCompra(
 
     const cuota = Math.ceil(datos.valor / datos.cuotas);
     const r = await db.runAsync(
-      `INSERT INTO deudas (nombre, monto_total, cuota, dia_pago, frecuencia, tarjeta_id)
-       VALUES (?, ?, ?, ?, 'mensual', ?)`,
+      `INSERT INTO deudas (nombre, monto_total, cuota, dia_pago, frecuencia, tarjeta_id, creada)
+       VALUES (?, ?, ?, ?, 'mensual', ?, ?)`,
       datos.nombre.trim(),
       datos.valor,
       cuota,
       tarjeta.dia_pago,
       datos.tarjetaId,
+      hoyISO(),
     );
 
     const yaPagado = Math.min(cuota * datos.cuotasPagadas, datos.valor);

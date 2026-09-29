@@ -1,0 +1,99 @@
+import * as Notifications from 'expo-notifications';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { Platform } from 'react-native';
+
+import { listarDeudasYTarjetas } from '../db/deudas';
+import { planDeAvisos, type Obligacion } from './plan';
+
+const CANAL = 'pagos';
+
+/** Muestra los avisos aunque la app esté abierta y crea el canal de Android. */
+export async function configurarNotificaciones(): Promise<void> {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CANAL, {
+      name: 'Recordatorios de pagos',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+}
+
+/** Pide el permiso de notificaciones la primera vez. Devuelve si quedó concedido. */
+export async function pedirPermiso(): Promise<boolean> {
+  const actual = await Notifications.getPermissionsAsync();
+  if (actual.granted) return true;
+  if (!actual.canAskAgain) return false;
+  const respuesta = await Notifications.requestPermissionsAsync();
+  return respuesta.granted;
+}
+
+/** Arma la lista de deudas y tarjetas con sus pagos reales, lista para planear los avisos. */
+async function leerObligaciones(db: SQLiteDatabase): Promise<Obligacion[]> {
+  const [{ deudas, tarjetas }, pagos] = await Promise.all([
+    listarDeudasYTarjetas(db),
+    db.getAllAsync<{ deuda_id: number; monto: number; fecha: string }>(
+      'SELECT deuda_id, monto, fecha FROM pagos_deuda WHERE movimiento_id IS NOT NULL',
+    ),
+  ]);
+  const pagosDe = (ids: number[]) => pagos.filter((p) => ids.includes(p.deuda_id));
+
+  const obligaciones: Obligacion[] = [];
+  for (const d of deudas) {
+    if (!d.dia_pago || d.pendiente <= 0) continue;
+    obligaciones.push({
+      nombre: d.nombre,
+      diaPago: d.dia_pago,
+      frecuencia: d.frecuencia,
+      cuota: d.cuota,
+      pendiente: d.pendiente,
+      pagos: pagosDe([d.id]),
+      creada: d.creada,
+    });
+  }
+  for (const t of tarjetas) {
+    if (t.pendiente <= 0) continue;
+    obligaciones.push({
+      nombre: t.nombre,
+      diaPago: t.dia_pago,
+      frecuencia: 'mensual',
+      cuota: t.pagoMes,
+      pendiente: t.pendiente,
+      pagos: pagosDe(t.compras.map((c) => c.id)),
+      creada: t.creada,
+    });
+  }
+  return obligaciones;
+}
+
+let cola: Promise<void> = Promise.resolve();
+
+/**
+ * Borra los avisos programados y los vuelve a crear con los datos actuales.
+ * Se llama al abrir la app y cada vez que cambian las deudas o los pagos.
+ * Las llamadas se encadenan para que dos reprogramaciones no se crucen.
+ */
+export function reprogramarAvisos(db: SQLiteDatabase): Promise<void> {
+  cola = cola
+    .catch(() => undefined)
+    .then(async () => {
+      const permiso = await Notifications.getPermissionsAsync();
+      if (!permiso.granted) return;
+
+      const avisos = planDeAvisos(await leerObligaciones(db));
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      for (const a of avisos) {
+        await Notifications.scheduleNotificationAsync({
+          content: { title: a.titulo, body: a.cuerpo },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: a.fecha, channelId: CANAL },
+        });
+      }
+    });
+  return cola;
+}

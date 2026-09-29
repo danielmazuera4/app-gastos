@@ -28,7 +28,8 @@
       "expo-router",
       "expo-sqlite",
       "expo-font",
-      "expo-updates"
+      "expo-updates",
+      "expo-notifications"
     ],
     "runtimeVersion": {
       "policy": "appVersion"

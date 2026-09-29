@@ -6,6 +6,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 
+import { AvisosDePago } from '../src/components/AvisosDePago';
 import { migrarBaseDeDatos } from '../src/db/schema';
 import { colores } from '../src/theme';
 
@@ -27,8 +28,9 @@ export default function RootLayout() {
   }
 
   return (
-    <SQLiteProvider databaseName="gastos.db" onInit={migrarBaseDeDatos}>
+    <SQLiteProvider databaseName="gastos.db" onInit={migrarBaseDeDatos} options={{ enableChangeListener: true }}>
       <StatusBar style="dark" />
+      <AvisosDePago />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colores.fondo } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="cuenta/[id]" />
