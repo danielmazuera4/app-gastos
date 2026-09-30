@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { resumirPagosFijos, type PagoFijo } from '../db/pagosFijos';
+import { pendientesPorPagar, resumirPagosFijos, type PagoFijo } from '../db/pagosFijos';
 import { colores, fuentes, radio } from '../theme';
-import { diasHasta, formatoFecha, formatoPlata, hoyISO, nombreMes, textoFrecuencia, ultimoDiaDelMes } from '../utils/formato';
+import { diasHasta, formatoFecha, formatoPlata, textoFrecuencia } from '../utils/formato';
 import { textoVencimiento } from './TarjetaDeuda';
 
 type Props = {
@@ -18,17 +18,9 @@ function detalle(p: PagoFijo): string {
 
 /** Sección "Pagos fijos" dentro de la pestaña Deudas. */
 export function ListaPagosFijos({ pagos, onPagar, onBorrar }: Props) {
-  const hoy = hoyISO();
-  const [anio, mes] = hoy.split('-').map(Number);
-  const finMes = `${hoy.slice(0, 7)}-${String(ultimoDiaDelMes(anio, mes - 1)).padStart(2, '0')}`;
-  const { pagado, falta } = resumirPagosFijos(pagos);
-  const total = pagado + falta;
-
-  const pendientes = pagos.filter((p) => {
-    if (!p.pendiente) return false;
-    if (p.frecuencia === 'anual') return p.atrasado || diasHasta(p.pendiente) <= 30;
-    return p.pendiente <= finMes || p.pagadosMes.length === 0;
-  });
+  const { alMes, pagado, falta } = resumirPagosFijos(pagos);
+  const avance = pagado + falta;
+  const pendientes = pendientesPorPagar(pagos);
   const pagados = pagos.filter((p) => p.pagadosMes.length > 0);
   const anuales = pagos.filter((p) => p.frecuencia === 'anual' && !pendientes.includes(p) && p.pagadosMes.length === 0);
 
@@ -44,15 +36,15 @@ export function ListaPagosFijos({ pagos, onPagar, onBorrar }: Props) {
     <View style={{ gap: 12 }}>
       <View style={[estilos.tarjeta, { padding: 16, gap: 12 }]}>
         <View style={{ gap: 2 }}>
-          <Text style={estilos.suave}>Pagos fijos de {nombreMes(anio, mes - 1).split(' ')[0].toLowerCase()}</Text>
-          <Text style={estilos.total}>{formatoPlata(total)}</Text>
+          <Text style={estilos.suave}>Pagos fijos al mes</Text>
+          <Text style={estilos.total}>{formatoPlata(alMes)}</Text>
         </View>
         <View style={estilos.pista}>
-          <View style={[estilos.relleno, { width: `${total > 0 ? Math.round((pagado / total) * 100) : 0}%` }]} />
+          <View style={[estilos.relleno, { width: `${avance > 0 ? Math.round((pagado / avance) * 100) : 0}%` }]} />
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={estilos.dato}>
-            <Text style={[estilos.suave, { fontSize: 12 }]}>Ya pagaste</Text>
+            <Text style={[estilos.suave, { fontSize: 12 }]}>Ya pagaste este mes</Text>
             <Text style={[estilos.valorDato, { color: colores.verde }]}>{formatoPlata(pagado)}</Text>
           </View>
           <View style={estilos.dato}>

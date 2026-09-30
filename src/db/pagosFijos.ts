@@ -34,9 +34,11 @@ export type PagoFijo = FilaPagoFijo & {
 };
 
 export type ResumenPagosFijos = {
+  /** Lo que cuestan al mes los pagos mensuales y quincenales (los anuales van aparte). */
+  alMes: number;
   /** Lo que ya se pagó este mes. */
   pagado: number;
-  /** Lo que falta de los vencimientos del mes (incluye atrasados). */
+  /** Lo que falta de los que están pendientes. */
   falta: number;
 };
 
@@ -73,17 +75,29 @@ export function calcularEstado(f: FilaPagoFijo, registros: RegistroPago[], hoy: 
   };
 }
 
-export function resumirPagosFijos(pagos: PagoFijo[]): ResumenPagosFijos {
-  let pagado = 0;
-  let falta = 0;
-  for (const p of pagos) {
-    pagado += p.pagadosMes.reduce((s, r) => s + r.monto, 0);
-    const periodosPagados = new Set(p.registros.map((r) => r.periodo));
-    const sinPagar = new Set(p.vencimientosMes.filter((v) => !periodosPagados.has(v)));
-    if (p.atrasado && p.pendiente) sinPagar.add(p.pendiente);
-    falta += sinPagar.size * p.monto;
-  }
-  return { pagado, falta };
+/**
+ * Los que hay que pagar ya: los mensuales/quincenales con un vencimiento sin pagar hasta fin de mes
+ * (o que no se han pagado este mes), y los anuales si vencen en los próximos 30 días o están atrasados.
+ */
+export function pendientesPorPagar(pagos: PagoFijo[], hoy: string = hoyISO()): PagoFijo[] {
+  const [anio, m] = hoy.split('-').map(Number);
+  const finMes = `${hoy.slice(0, 7)}-${String(ultimoDiaDelMes(anio, m - 1)).padStart(2, '0')}`;
+  const en30 = sumarDias(hoy, 30);
+  return pagos.filter((p) => {
+    if (!p.pendiente) return false;
+    if (p.frecuencia === 'anual') return p.atrasado || p.pendiente <= en30;
+    return p.pendiente <= finMes || p.pagadosMes.length === 0;
+  });
+}
+
+export function resumirPagosFijos(pagos: PagoFijo[], hoy: string = hoyISO()): ResumenPagosFijos {
+  const alMes = pagos.reduce(
+    (s, p) => s + (p.frecuencia === 'mensual' ? p.monto : p.frecuencia === 'quincenal' ? p.monto * 2 : 0),
+    0,
+  );
+  const pagado = pagos.reduce((s, p) => s + p.pagadosMes.reduce((t, r) => t + r.monto, 0), 0);
+  const falta = pendientesPorPagar(pagos, hoy).reduce((s, p) => s + p.monto, 0);
+  return { alMes, pagado, falta };
 }
 
 const CONSULTA = `
