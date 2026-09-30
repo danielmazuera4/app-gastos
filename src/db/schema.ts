@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-const VERSION_ACTUAL = 3;
+const VERSION_ACTUAL = 4;
 
 /** Categoría que se usa automáticamente al pagar una deuda o la tarjeta. */
 export const CATEGORIA_PAGO_DEUDA = 'Pago de deuda';
@@ -108,6 +108,36 @@ export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
     await db.execAsync(`
       ALTER TABLE deudas ADD COLUMN creada TEXT;
       ALTER TABLE tarjetas ADD COLUMN creada TEXT;
+    `);
+  }
+
+  if (version < 4) {
+    // Pagos fijos: arriendo, plan del celular, suscripciones… Se repiten siempre y no son deuda.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS pagos_fijos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nombre TEXT NOT NULL,
+        monto INTEGER NOT NULL CHECK (monto > 0),
+        frecuencia TEXT NOT NULL CHECK (frecuencia IN ('mensual', 'quincenal', 'anual')),
+        dia_pago INTEGER NOT NULL CHECK (dia_pago BETWEEN 1 AND 31),
+        mes_pago INTEGER CHECK (mes_pago BETWEEN 1 AND 12),
+        categoria_id INTEGER REFERENCES categorias(id) ON DELETE SET NULL,
+        cuenta_id INTEGER REFERENCES cuentas(id) ON DELETE SET NULL,
+        creada TEXT NOT NULL
+      );
+
+      -- Cada pago hecho: qué vencimiento cubre (periodo) y el gasto que se creó en la cuenta.
+      CREATE TABLE IF NOT EXISTS pagos_fijos_registro (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pago_fijo_id INTEGER NOT NULL REFERENCES pagos_fijos(id) ON DELETE CASCADE,
+        movimiento_id INTEGER NOT NULL REFERENCES movimientos(id) ON DELETE CASCADE,
+        periodo TEXT NOT NULL,
+        fecha TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_pagos_fijos_registro ON pagos_fijos_registro(pago_fijo_id);
+
+      INSERT INTO categorias (nombre, tipo)
+        SELECT 'Suscripciones', 'gasto' WHERE NOT EXISTS (SELECT 1 FROM categorias WHERE nombre = 'Suscripciones' AND tipo = 'gasto');
     `);
   }
 

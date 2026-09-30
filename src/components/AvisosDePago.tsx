@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 
 import { avisosDisponibles, configurarNotificaciones, pedirPermiso, reprogramarAvisos } from '../notificaciones';
 
-const TABLAS_QUE_AFECTAN = new Set(['deudas', 'pagos_deuda', 'tarjetas', 'movimientos']);
+const TABLAS_QUE_AFECTAN = new Set(['deudas', 'pagos_deuda', 'tarjetas', 'movimientos', 'pagos_fijos', 'pagos_fijos_registro']);
 
 /**
  * No dibuja nada: al abrir la app pide el permiso y programa los avisos de pago,

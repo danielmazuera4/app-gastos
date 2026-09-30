@@ -99,11 +99,11 @@ export function proximaFechaPago(diaPago: number, desde: Date = new Date()): str
   return aISO(candidata);
 }
 
-export type Frecuencia = 'mensual' | 'quincenal';
+export type Frecuencia = 'mensual' | 'quincenal' | 'anual';
 
 /** Días del mes en que se paga: mensual → [5]; quincenal → [5, 20]. */
 export function diasDePago(diaPago: number, frecuencia: Frecuencia): number[] {
-  if (frecuencia === 'mensual') return [diaPago];
+  if (frecuencia !== 'quincenal') return [diaPago];
   const primero = diaPago > 15 ? diaPago - 15 : diaPago;
   return [primero, primero + 15];
 }
@@ -111,16 +111,26 @@ export function diasDePago(diaPago: number, frecuencia: Frecuencia): number[] {
 /**
  * Las próximas `cantidad` fechas de pago desde `desde` (incluida).
  * Si el mes es más corto (ej. 30 en febrero) se paga el último día.
+ * Para frecuencia anual, `mesPago` es el mes (1 a 12).
  */
 export function fechasDePago(
   diaPago: number,
   frecuencia: Frecuencia,
   cantidad: number,
   desde: Date = new Date(),
+  mesPago?: number | null,
 ): string[] {
   const base = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate());
-  const dias = diasDePago(diaPago, frecuencia);
   const fechas: string[] = [];
+  if (frecuencia === 'anual') {
+    const mes = (mesPago ?? 1) - 1;
+    for (let anio = base.getFullYear(); fechas.length < cantidad && anio < base.getFullYear() + 100; anio++) {
+      const f = fechaConDia(anio, mes, diaPago);
+      if (f >= base) fechas.push(aISO(f));
+    }
+    return fechas;
+  }
+  const dias = diasDePago(diaPago, frecuencia);
   for (let mes = 0; fechas.length < cantidad && mes < 600; mes++) {
     for (const dia of dias) {
       const f = fechaConDia(base.getFullYear(), base.getMonth() + mes, dia);
@@ -130,9 +140,10 @@ export function fechasDePago(
   return fechas;
 }
 
-/** "Cada mes, día 5" / "Cada quincena, días 5 y 20" */
-export function textoFrecuencia(diaPago: number, frecuencia: Frecuencia): string {
+/** "Cada mes, día 5" / "Cada quincena, días 5 y 20" / "Cada año, 12 mar" */
+export function textoFrecuencia(diaPago: number, frecuencia: Frecuencia, mesPago?: number | null): string {
   if (frecuencia === 'mensual') return `Cada mes, día ${diaPago}`;
+  if (frecuencia === 'anual') return `Cada año, ${diaPago} ${MESES[(mesPago ?? 1) - 1]}`;
   const [a, b] = diasDePago(diaPago, frecuencia);
   return `Cada quincena, días ${a} y ${b}`;
 }

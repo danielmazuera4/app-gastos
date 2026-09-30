@@ -12,6 +12,7 @@ Hecha con **Expo SDK 57**, **Expo Router** y **expo-sqlite**.
 - **Gastos:** por mes, 1ª quincena (1–15) o 2ª quincena (16–fin de mes). Muestra cuánto gastaste, cuánto entró, lo que te quedó, el total por categoría y la lista día por día.
 - **Deudas:** cuánto debes, cada cuánto pagas (mensual o quincenal), el próximo pago y cuándo terminas. Al registrar un pago se descuenta de la cuenta que elijas.
 - **Avisos de pago (notificaciones locales, sin servidor ni Firebase):** a las 8 a. m. te avisa el resumen de la quincena (días 1 y 16), 3 días antes, un día antes y el mismo día de cada pago, y al día siguiente si no registraste el pago. Se reprograman solos al abrir la app o al registrar un pago.
+- **Pagos fijos:** dentro de Deudas (botones *Deudas | Pagos fijos*). Arriendo, plan del celular, suscripciones… mensuales, quincenales o anuales, con su categoría y cuenta. Muestra el total del mes, lo pagado, lo que falta y los atrasados. No suman en "Debes en total" pero sí avisan.
 - **Tarjeta de crédito:** agrupa las compras a cuotas (lavadora, tenis…) con la cuota en la que vas y cuándo terminas. El pago de la tarjeta sale de una cuenta y se reparte entre las compras.
 
 Los saldos nunca se guardan a mano: siempre se calculan como `saldo_inicial + ingresos − gastos`, así no se descuadran.
@@ -89,6 +90,8 @@ src/
 | `tarjetas` | id, nombre, dia_pago, creada |
 | `deudas` | id, nombre, monto_total, cuota, dia_pago, frecuencia, fecha_fin, tarjeta_id (si es compra de una tarjeta), creada |
 | `pagos_deuda` | id, deuda_id, movimiento_id, monto, fecha |
+| `pagos_fijos` | id, nombre, monto, frecuencia (mensual/quincenal/anual), dia_pago, mes_pago, categoria_id, cuenta_id, creada |
+| `pagos_fijos_registro` | id, pago_fijo_id, movimiento_id, periodo (vencimiento que cubre), fecha |
 
 Los montos se guardan en pesos enteros y las fechas como `AAAA-MM-DD`. La base de datos se migra sola al abrir la app (`PRAGMA user_version`), así una actualización no borra los datos.
 

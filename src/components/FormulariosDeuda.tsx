@@ -6,6 +6,9 @@ import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, V
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { listarCuentas, type Cuenta } from '../db/cuentas';
+import { listarCategorias, type Categoria } from '../db/movimientos';
+import { crearPagoFijo, obtenerPagoFijo, registrarPagoFijo, type FrecuenciaFija, type PagoFijo } from '../db/pagosFijos';
+import { CATEGORIA_PAGO_DEUDA } from '../db/schema';
 import {
   agregarCompra,
   crearDeuda,
@@ -18,7 +21,7 @@ import {
   type Tarjeta,
 } from '../db/deudas';
 import { colores, fuentes, radio } from '../theme';
-import { diasDePago, esFechaValida, formatoPlata, parsearMonto, type Frecuencia } from '../utils/formato';
+import { diasDePago, esFechaValida, formatoFecha, formatoPlata, parsearMonto, type Frecuencia } from '../utils/formato';
 import { Boton, Campo, Chip, Etiqueta, SelectorCuenta } from './Formulario';
 
 function Pantalla({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -290,6 +293,203 @@ export function NuevaCompra({ tarjetaId }: { tarjetaId: number }) {
   );
 }
 
+// ─── Pagos fijos ─────────────────────────────────────────────────────────
+
+const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+export function NuevoPagoFijo() {
+  const db = useSQLiteContext();
+  const [nombre, setNombre] = useState('');
+  const [valor, setValor] = useState('');
+  const [frecuencia, setFrecuencia] = useState<FrecuenciaFija>('mensual');
+  const [diaPago, setDiaPago] = useState('');
+  const [mesPago, setMesPago] = useState<number | null>(null);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [categoriaId, setCategoriaId] = useState<number | null>(null);
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [cuentaId, setCuentaId] = useState<number | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    listarCategorias(db, 'gasto').then((c) => setCategorias(c.filter((x) => x.nombre !== CATEGORIA_PAGO_DEUDA)));
+    listarCuentas(db).then((c) => {
+      setCuentas(c);
+      setCuentaId(c[0]?.id ?? null);
+    });
+  }, [db]);
+
+  const monto = parsearMonto(valor);
+  const dia = leerDia(diaPago);
+
+  const guardar = async () => {
+    if (!nombre.trim()) return Alert.alert('Falta el nombre', 'Por ejemplo: Arriendo, Plan celular…');
+    if (monto <= 0) return Alert.alert('Falta el valor', 'Escribe cuánto pagas cada vez.');
+    if (dia === null || dia === 'invalido') return Alert.alert('Falta el día de pago', 'Escribe el día del mes (1 a 31).');
+    if (frecuencia === 'anual' && !mesPago) return Alert.alert('Falta el mes', 'Escoge en qué mes se cobra.');
+
+    setGuardando(true);
+    try {
+      await crearPagoFijo(db, { nombre, monto, frecuencia, diaPago: dia, mesPago, categoriaId, cuentaId });
+      router.back();
+    } catch (e) {
+      setGuardando(false);
+      Alert.alert('No se pudo guardar', String(e));
+    }
+  };
+
+  const chipVerde = { colorActivo: colores.verde, fondoActivo: colores.verdeSuave };
+
+  return (
+    <Pantalla titulo="Nuevo pago fijo">
+      <Campo etiqueta="¿Qué pagas?" value={nombre} onChangeText={setNombre} placeholder="Arriendo, plan celular, Google One…" autoFocus />
+      <Campo
+        etiqueta="Valor"
+        value={monto ? formatoPlata(monto) : ''}
+        onChangeText={setValor}
+        placeholder="$0"
+        keyboardType="number-pad"
+      />
+      <View style={{ gap: 8 }}>
+        <Etiqueta>¿Cada cuánto?</Etiqueta>
+        <View style={estilos.grilla}>
+          {(
+            [
+              ['mensual', 'Cada mes'],
+              ['quincenal', 'Quincenal'],
+              ['anual', 'Cada año'],
+            ] as const
+          ).map(([clave, texto]) => (
+            <View key={clave} style={estilos.celda3}>
+              <Chip texto={texto} activo={frecuencia === clave} onPress={() => setFrecuencia(clave)} {...chipVerde} />
+            </View>
+          ))}
+        </View>
+      </View>
+      <Campo
+        etiqueta={frecuencia === 'quincenal' ? 'Primer día de pago' : 'Día de pago'}
+        value={diaPago}
+        onChangeText={(t) => setDiaPago(t.replace(/\D/g, '').slice(0, 2))}
+        placeholder="Ej: 1"
+        keyboardType="number-pad"
+        ayuda={
+          frecuencia === 'quincenal' && typeof dia === 'number'
+            ? `Pagas los días ${diasDePago(dia, 'quincenal').join(' y ')} de cada mes.`
+            : undefined
+        }
+      />
+      {frecuencia === 'anual' ? (
+        <View style={{ gap: 8 }}>
+          <Etiqueta>¿En qué mes?</Etiqueta>
+          <View style={estilos.grilla}>
+            {MESES_CORTOS.map((m, i) => (
+              <View key={m} style={estilos.celda4}>
+                <Chip texto={m} activo={mesPago === i + 1} onPress={() => setMesPago(i + 1)} {...chipVerde} />
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      <View style={{ gap: 8 }}>
+        <Etiqueta>Categoría</Etiqueta>
+        <View style={estilos.grilla}>
+          {categorias.map((c) => (
+            <View key={c.id} style={estilos.celda3}>
+              <Chip texto={c.nombre} activo={categoriaId === c.id} onPress={() => setCategoriaId(categoriaId === c.id ? null : c.id)} />
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={{ gap: 6 }}>
+        <Etiqueta>¿De qué cuenta sale normalmente?</Etiqueta>
+        {cuentas.length === 0 ? (
+          <Text style={estilos.suave}>Aún no tienes cuentas; la escoges al pagar.</Text>
+        ) : (
+          <SelectorCuenta cuentas={cuentas} seleccionada={cuentaId} onSeleccionar={setCuentaId} />
+        )}
+        <Text style={[estilos.suave, { fontSize: 13 }]}>Al darle Pagar la puedes cambiar.</Text>
+      </View>
+      <Boton titulo={guardando ? 'Guardando…' : 'Guardar pago fijo'} onPress={guardar} deshabilitado={guardando} />
+    </Pantalla>
+  );
+}
+
+export function PagarPagoFijo({ pagoFijoId }: { pagoFijoId: number }) {
+  const db = useSQLiteContext();
+  const [pago, setPago] = useState<PagoFijo | null>(null);
+  const [cuentas, setCuentas] = useState<Cuenta[]>([]);
+  const [cuentaId, setCuentaId] = useState<number | null>(null);
+  const [monto, setMonto] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [p, c] = await Promise.all([obtenerPagoFijo(db, pagoFijoId), listarCuentas(db)]);
+      setPago(p);
+      setCuentas(c);
+      setCuentaId(p?.cuenta_id && c.some((x) => x.id === p.cuenta_id) ? p.cuenta_id : (c[0]?.id ?? null));
+      if (p) setMonto(String(p.monto));
+    })();
+  }, [db, pagoFijoId]);
+
+  const valor = parsearMonto(monto);
+  const cuenta = cuentas.find((c) => c.id === cuentaId);
+
+  const guardar = async () => {
+    if (!pago?.pendiente) return;
+    if (!cuentaId) return Alert.alert('Falta la cuenta', 'Escoge de qué cuenta sale el pago.');
+    if (valor <= 0) return Alert.alert('Falta el monto', 'Escribe cuánto pagaste.');
+    setGuardando(true);
+    try {
+      await registrarPagoFijo(db, { pagoFijoId, cuentaId, monto: valor, periodo: pago.pendiente });
+      router.back();
+    } catch (e) {
+      setGuardando(false);
+      Alert.alert('No se pudo registrar el pago', String(e));
+    }
+  };
+
+  return (
+    <Pantalla titulo="Pagar">
+      {pago ? (
+        <>
+          <View style={estilos.resumen}>
+            <Text style={estilos.nombreDeuda}>{pago.nombre}</Text>
+            <Text style={estilos.suave}>
+              {pago.pendiente ? `${pago.atrasado ? 'Venció' : 'Vence'} el ${formatoFecha(pago.pendiente)}` : ''}
+              {pago.categoria ? ` · ${pago.categoria}` : ''}
+            </Text>
+          </View>
+          <Campo
+            etiqueta="¿Cuánto pagaste?"
+            value={valor ? formatoPlata(valor) : ''}
+            onChangeText={setMonto}
+            placeholder="$0"
+            keyboardType="number-pad"
+          />
+          <View style={{ gap: 6 }}>
+            <Etiqueta>¿De qué cuenta sale?</Etiqueta>
+            {cuentas.length === 0 ? (
+              <Text style={estilos.suave}>Primero crea una cuenta en la pestaña Cuentas.</Text>
+            ) : (
+              <SelectorCuenta cuentas={cuentas} seleccionada={cuentaId} onSeleccionar={setCuentaId} />
+            )}
+          </View>
+          {cuenta && valor > 0 ? (
+            <Text style={[estilos.suave, { textAlign: 'center' }]}>
+              A {cuenta.nombre} le quedarían <Text style={estilos.fuerte}>{formatoPlata(cuenta.saldo - valor)}</Text>
+            </Text>
+          ) : null}
+          <Boton
+            titulo={guardando ? 'Guardando…' : 'Registrar pago'}
+            onPress={guardar}
+            deshabilitado={guardando || cuentas.length === 0}
+          />
+        </>
+      ) : null}
+    </Pantalla>
+  );
+}
+
 // ─── Pagos ───────────────────────────────────────────────────────────────
 
 function FormularioPago({
@@ -448,4 +648,7 @@ const estilos = StyleSheet.create({
     gap: 4,
   },
   nombreDeuda: { fontFamily: fuentes.negrita, fontSize: 18, color: colores.texto },
+  grilla: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
+  celda3: { width: '33.333%', padding: 4 },
+  celda4: { width: '25%', padding: 4 },
 });

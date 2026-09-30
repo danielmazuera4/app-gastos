@@ -4,6 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
 import { listarDeudasYTarjetas } from '../db/deudas';
+import { listarPagosFijos } from '../db/pagosFijos';
 import { planDeAvisos, type Obligacion } from './plan';
 
 const CANAL = 'pagos';
@@ -53,11 +54,12 @@ export async function pedirPermiso(): Promise<boolean> {
 
 /** Arma la lista de deudas y tarjetas con sus pagos reales, lista para planear los avisos. */
 async function leerObligaciones(db: SQLiteDatabase): Promise<Obligacion[]> {
-  const [{ deudas, tarjetas }, pagos] = await Promise.all([
+  const [{ deudas, tarjetas }, pagos, fijos] = await Promise.all([
     listarDeudasYTarjetas(db),
     db.getAllAsync<{ deuda_id: number; monto: number; fecha: string }>(
       'SELECT deuda_id, monto, fecha FROM pagos_deuda WHERE movimiento_id IS NOT NULL',
     ),
+    listarPagosFijos(db),
   ]);
   const pagosDe = (ids: number[]) => pagos.filter((p) => ids.includes(p.deuda_id));
 
@@ -84,6 +86,19 @@ async function leerObligaciones(db: SQLiteDatabase): Promise<Obligacion[]> {
       pendiente: t.pendiente,
       pagos: pagosDe(t.compras.map((c) => c.id)),
       creada: t.creada,
+    });
+  }
+  for (const f of fijos) {
+    // Un pago fijo nunca se termina: se modela como una "deuda" que no se acaba.
+    obligaciones.push({
+      nombre: f.nombre,
+      diaPago: f.dia_pago,
+      frecuencia: f.frecuencia,
+      mesPago: f.mes_pago,
+      cuota: f.monto,
+      pendiente: f.monto * 1000,
+      pagos: f.registros.map((r) => ({ fecha: r.fecha, monto: r.monto })),
+      creada: f.creada,
     });
   }
   return obligaciones;

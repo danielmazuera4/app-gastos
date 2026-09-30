@@ -19,6 +19,8 @@ export type Obligacion = {
   pagos: { fecha: string; monto: number }[];
   /** Fecha en que se creó en la app; si es null no se revisan cuotas atrasadas de antes. */
   creada: string | null;
+  /** Mes (1 a 12) de los pagos anuales. */
+  mesPago?: number | null;
 };
 
 export type PagoProgramado = {
@@ -49,7 +51,8 @@ export function proximosPagos(o: Obligacion, hoy: string, dias = DIAS_HORIZONTE)
   if (o.pendiente <= 0) return [];
   const limite = sumarDias(hoy, dias);
 
-  const fechas = fechasDePago(o.diaPago, o.frecuencia, 40, desdeISO(sumarDias(hoy, -45)));
+  const desde = o.frecuencia === 'anual' ? sumarDias(hoy, -400) : sumarDias(hoy, -45);
+  const fechas = fechasDePago(o.diaPago, o.frecuencia, 40, desdeISO(desde), o.mesPago);
   const idx = fechas.findIndex((f) => f >= hoy);
   if (idx < 0) return [];
 
