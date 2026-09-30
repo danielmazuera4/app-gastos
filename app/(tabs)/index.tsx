@@ -1,22 +1,23 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BarraCategoria } from '../../src/components/BarraCategoria';
+import { filtrarMovimientos, FiltroCuentas, filtroValido, ResumenPorCuenta, type Filtro } from '../../src/components/FiltroCuentas';
 import { Boton } from '../../src/components/Formulario';
 import { agruparCuentas, listarCuentas, totalDisponible, type Cuenta } from '../../src/db/cuentas';
 import { listarDeudasYTarjetas, resumirDeudas, type ResumenDeudas } from '../../src/db/deudas';
-import { gastosPorCategoria, resumenDelMes } from '../../src/db/movimientos';
+import { listarMovimientosEnRango, type MovimientoConCuenta } from '../../src/db/movimientos';
 import { colores, fuentes, radio } from '../../src/theme';
-import { formatoFecha, formatoMesAnio, formatoPlata, mesActual } from '../../src/utils/formato';
+import { formatoFecha, formatoMesAnio, formatoPlata, mesActual, ultimoDiaDelMes } from '../../src/utils/formato';
 
 export default function Inicio() {
   const db = useSQLiteContext();
   const [cuentas, setCuentas] = useState<Cuenta[]>([]);
-  const [mes, setMes] = useState({ ingresos: 0, gastos: 0 });
-  const [categorias, setCategorias] = useState<{ nombre: string; total: number }[]>([]);
+  const [movimientosMes, setMovimientosMes] = useState<MovimientoConCuenta[]>([]);
+  const [filtroElegido, setFiltro] = useState<Filtro>('todo');
   const [deudas, setDeudas] = useState<ResumenDeudas | null>(null);
   const [cargado, setCargado] = useState(false);
 
@@ -25,16 +26,16 @@ export default function Inicio() {
       let activo = true;
       (async () => {
         const m = mesActual();
-        const [c, r, cat, d] = await Promise.all([
+        const [anio, numMes] = m.split('-').map(Number);
+        const fin = `${m}-${String(ultimoDiaDelMes(anio, numMes - 1)).padStart(2, '0')}`;
+        const [c, movs, d] = await Promise.all([
           listarCuentas(db),
-          resumenDelMes(db, m),
-          gastosPorCategoria(db, m),
+          listarMovimientosEnRango(db, `${m}-01`, fin),
           listarDeudasYTarjetas(db),
         ]);
         if (!activo) return;
         setCuentas(c);
-        setMes(r);
-        setCategorias(cat);
+        setMovimientosMes(movs);
         setDeudas(resumirDeudas(d.deudas, d.tarjetas));
         setCargado(true);
       })();
@@ -43,6 +44,31 @@ export default function Inicio() {
       };
     }, [db]),
   );
+
+  const filtro = filtroValido(cuentas, filtroElegido);
+
+  // Lo del mes, solo de la cuenta o grupo escogido, para que no se mezclen.
+  const { mes, categorias } = useMemo(() => {
+    const visibles = filtrarMovimientos(movimientosMes, cuentas, filtro);
+    const porCategoria = new Map<string, number>();
+    let ingresos = 0;
+    let gastos = 0;
+    for (const m of visibles) {
+      if (m.tipo === 'ingreso') {
+        ingresos += m.monto;
+      } else {
+        gastos += m.monto;
+        const nombre = m.categoria ?? 'Sin categoría';
+        porCategoria.set(nombre, (porCategoria.get(nombre) ?? 0) + m.monto);
+      }
+    }
+    return {
+      mes: { ingresos, gastos },
+      categorias: [...porCategoria.entries()]
+        .map(([nombre, total]) => ({ nombre, total }))
+        .sort((a, b) => b.total - a.total),
+    };
+  }, [movimientosMes, cuentas, filtro]);
 
   if (cargado && cuentas.length === 0) {
     return (
@@ -84,6 +110,8 @@ export default function Inicio() {
           </View>
         </View>
 
+        <FiltroCuentas cuentas={cuentas} valor={filtro} onCambiar={setFiltro} />
+
         <View style={estilos.fila}>
           <View style={[estilos.tarjeta, { flex: 1, gap: 4 }]}>
             <Text style={estilos.suave}>Entró este mes</Text>
@@ -94,6 +122,8 @@ export default function Inicio() {
             <Text style={[estilos.cifra, { color: colores.rojo }]}>−{formatoPlata(mes.gastos)}</Text>
           </View>
         </View>
+
+        {filtro === 'todo' && cuentas.length > 1 ? <ResumenPorCuenta movs={movimientosMes} cuentas={cuentas} /> : null}
 
         <View style={[estilos.tarjeta, { gap: 12 }]}>
           <Text style={estilos.subtitulo}>¿En qué se te va la plata?</Text>
